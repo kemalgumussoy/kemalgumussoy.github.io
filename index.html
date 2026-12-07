@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#10b981" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <link rel="manifest" href="./manifest.json" />
+    <title>MK-Held</title>
+    <style>
+      #mk-gate, #mk-gate * { box-sizing: border-box; margin: 0; padding: 0; }
+      #mk-gate {
+        position: fixed; inset: 0; z-index: 2147483647;
+        display: flex; align-items: center; justify-content: center; padding: 24px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background:
+          radial-gradient(1200px 600px at 50% -10%, rgba(16,185,129,.28), transparent 60%),
+          linear-gradient(160deg, #052e23 0%, #0b3b2e 32%, #0f172a 100%);
+        overflow-y: auto; -webkit-tap-highlight-color: transparent;
+      }
+      #mk-gate .mk-card {
+        width: 100%; max-width: 400px; background: #fff; border-radius: 24px;
+        padding: 32px 28px 28px; text-align: center;
+        box-shadow: 0 24px 60px -12px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06);
+        animation: mk-rise .5s cubic-bezier(.16,1,.3,1) both;
+      }
+      @keyframes mk-rise { from { opacity:0; transform: translateY(16px) scale(.98);} to { opacity:1; transform:none; } }
+      #mk-gate .mk-logo { width:76px; height:76px; margin:0 auto 18px; display:block; border-radius:20px; object-fit:cover; box-shadow:0 10px 24px -8px rgba(16,185,129,.7); }
+      #mk-gate .mk-title { font-size:26px; font-weight:800; letter-spacing:-.02em; color:#064e3b; }
+      #mk-gate .mk-sub { font-size:13.5px; font-weight:500; color:#10b981; margin-top:4px; }
+      #mk-gate .mk-lead { font-size:14px; line-height:1.5; color:#475569; margin-top:18px; }
+      #mk-gate .mk-lead .mk-de { color:#94a3b8; }
+      #mk-gate .mk-btnwrap { margin-top:22px; min-height:44px; display:flex; justify-content:center; }
+      #mk-gate .mk-spin { width:26px; height:26px; border-radius:50%; border:3px solid #e2e8f0; border-top-color:#10b981; animation:mk-rot .8s linear infinite; }
+      @keyframes mk-rot { to { transform: rotate(360deg);} }
+      #mk-gate .mk-hint { font-size:12px; color:#64748b; margin-top:16px; line-height:1.5; }
+      #mk-gate .mk-hint b { color:#059669; font-weight:700; }
+      #mk-gate .mk-error { display:none; margin-top:14px; font-size:13px; font-weight:600; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; padding:10px 12px; border-radius:12px; line-height:1.45; }
+      #mk-gate .mk-error.show { display:block; }
+      #mk-gate .mk-foot { font-size:11.5px; color:#94a3b8; margin-top:20px; line-height:1.5; }
+      #mk-gate .mk-foot .mk-dot { color:#10b981; }
+      #mk-boot { position:fixed; inset:0; z-index:2147483646; display:none; align-items:center; justify-content:center; flex-direction:column; gap:18px; background:linear-gradient(160deg,#0b3b2e,#0f172a); color:#d1fae5; font-family:-apple-system,system-ui,sans-serif; }
+      #mk-boot.show { display:flex; }
+      #mk-boot .b { width:42px; height:42px; border-radius:50%; border:4px solid rgba(255,255,255,.15); border-top-color:#10b981; animation:mk-rot .8s linear infinite; }
+    </style>
+  </head>
+  <body>
+    <div id="mk-gate" role="dialog" aria-modal="true">
+      <div class="mk-card">
+        <img class="mk-logo" src="./icon.png" alt="MK-Held" />
+        <div class="mk-title">MK-Held</div>
+        <div class="mk-sub">Dein MK-Assistent &amp; B1 Sprach-Trainer</div>
+        <p class="mk-lead">İELEV Google hesabınla giriş yap.<br /><span class="mk-de">Mit deinem İELEV-Google-Konto anmelden.</span></p>
+        <div class="mk-btnwrap" id="mk-btnwrap"><div class="mk-spin"></div></div>
+        <div class="mk-hint">Sadece <b>@ielev.k12.tr</b> hesapları giriş yapabilir. Kayıt yok.</div>
+        <div class="mk-error" id="mk-error"></div>
+        <div class="mk-foot">İELEV <span class="mk-dot">•</span> DSD I <span class="mk-dot">•</span> B1 Deutsch</div>
+      </div>
+    </div>
+
+    <div id="mk-boot"><div class="b"></div><div>MK-Held wird geladen…</div></div>
+    <div id="root"></div>
+
+    <script>
+    (function () {
+      "use strict";
+      // Public OAuth Client ID (safe to expose). Override by setting window.MK_GOOGLE_CLIENT_ID before this script.
+      var CLIENT_ID = window.MK_GOOGLE_CLIENT_ID ||
+        "934745410729-etv5ilf7mgft2p4nv55tp3ltqpikuur8.apps.googleusercontent.com";
+
+      var errEl = document.getElementById("mk-error");
+      function showError(msg) { errEl.textContent = msg; errEl.classList.add("show"); }
+      function clearError() { errEl.classList.remove("show"); }
+
+      // When the app logs out (clears current_user), also drop the server session and return to this gate.
+      try {
+        var _rm = localStorage.removeItem.bind(localStorage);
+        localStorage.removeItem = function (k) {
+          _rm(k);
+          if (k === "current_user") {
+            try { fetch("/api/auth/logout", { method: "POST" }).catch(function(){}); } catch (e) {}
+            try { location.reload(); } catch (e) {}
+          }
+        };
+      } catch (e) {}
+
+      function deriveName(email) {
+        var local = String(email || "").split("@")[0].replace(/[._\-]+/g, " ").trim();
+        if (!local) return "Schüler";
+        return local.split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
+      }
+      function seedCurrentUser(name, email) {
+        try {
+          var cur = localStorage.getItem("current_user");
+          if (cur) { var o = JSON.parse(cur); if (o && !(o.name === "Schüler" && !o.lastActive && !o.createdAt)) return; }
+        } catch (e) {}
+        var now = Date.now();
+        var user = { name: name || deriveName(email), email: String(email || ""), campus: "125 YIL", stufe: "8", klasse: "A", isGuest: false, isGoogle: true, lastActive: now, createdAt: now };
+        try { localStorage.setItem("current_user", JSON.stringify(user)); } catch (e) {}
+      }
+
+      var booted = false;
+      function bootApp(name, email) {
+        if (booted) return; booted = true;
+        seedCurrentUser(name, email);
+        var gate = document.getElementById("mk-gate"); if (gate) gate.remove();
+        var boot = document.getElementById("mk-boot"); if (boot) boot.classList.add("show");
+        var css = document.createElement("link"); css.rel = "stylesheet"; css.href = "./assets/index-raa984ya.css"; document.head.appendChild(css);
+        var s = document.createElement("script"); s.type = "module"; s.crossOrigin = "anonymous"; s.src = "./assets/index-CbTa1UC5.js"; document.body.appendChild(s);
+        var root = document.getElementById("root"), tries = 0;
+        var iv = setInterval(function () { tries++; if ((root && root.childNodes.length > 0) || tries > 60) { clearInterval(iv); if (boot) boot.classList.remove("show"); } }, 150);
+      }
+
+      // The GIS callback: we receive a signed Google ID token ("credential").
+      window.__mkOnCredential = function (resp) {
+        clearError();
+        var wrap = document.getElementById("mk-btnwrap");
+        if (wrap) wrap.innerHTML = '<div class="mk-spin"></div>';
+        fetch("/api/auth/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: resp.credential }) })
+          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+          .then(function (out) {
+            if (out.ok && out.d && out.d.email) { bootApp(out.d.name, out.d.email); return; }
+            renderButton();
+            showError((out.d && out.d.error) || "Giriş başarısız. / Anmeldung fehlgeschlagen.");
+          })
+          .catch(function () { renderButton(); showError("Bağlantı hatası. Lütfen tekrar dene. / Verbindungsfehler."); });
+      };
+
+      function renderButton() {
+        var wrap = document.getElementById("mk-btnwrap"); if (!wrap) return;
+        wrap.innerHTML = "";
+        try {
+          google.accounts.id.renderButton(wrap, { type: "standard", theme: "filled_blue", size: "large", shape: "pill", text: "signin_with", logo_alignment: "left", width: 300 });
+        } catch (e) {
+          showError("Google giriş bileşeni yüklenemedi. / Google-Anmeldung konnte nicht geladen werden.");
+        }
+      }
+
+      function startGis() {
+        if (!(window.google && google.accounts && google.accounts.id)) return false;
+        google.accounts.id.initialize({ client_id: CLIENT_ID, callback: window.__mkOnCredential, auto_select: false, cancel_on_tap_outside: true, ux_mode: "popup" });
+        renderButton();
+        try { google.accounts.id.prompt(); } catch (e) {}
+        return true;
+      }
+
+      // Already have a valid server session? Skip the gate.
+      function init() {
+        fetch("/api/auth/me", { method: "GET" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (me) {
+            if (me && me.email) { bootApp(me.name, me.email); return; }
+            // Wait for the GIS library, then show the button.
+            var n = 0; var t = setInterval(function () { n++; if (startGis() || n > 100) clearInterval(t); }, 100);
+          })
+          .catch(function () {
+            var n = 0; var t = setInterval(function () { n++; if (startGis() || n > 100) clearInterval(t); }, 100);
+          });
+      }
+
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+    })();
+    </script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+  </body>
+</html>

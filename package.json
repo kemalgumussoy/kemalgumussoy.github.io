@@ -1,0 +1,9 @@
+{
+  "name": "mk-held",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MK-Held — B1 Sprach-Trainer für İELEV, mit Google-Login (@ielev.k12.tr) und Gemini-Backend.",
+  "engines": {
+    "node": "22.x"
+  }
+}
