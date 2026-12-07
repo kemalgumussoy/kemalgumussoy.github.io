@@ -1,44 +1,42 @@
-# MK-Held — İELEV B1 Sprach-Trainer
+# MK-Held — İELEV B1 Sprach-Trainer (GitHub Pages / statik sürüm)
 
-Original "MK-Held" front-end (unchanged), with **real Google Sign-In** restricted to
-**@ielev.k12.tr** accounts and a **Gemini backend** running as Vercel serverless functions.
-No registration, no passwords. The Gemini API key and the session secret live only in
-Vercel environment variables and never reach the browser.
+Orijinal "MK-Held" ön yüzü (değiştirilmeden), **gerçek Google Sign-In** ile
+**@ielev.k12.tr** hesaplarına kısıtlı, **kayıt yok**. Statik barındırma için her
+şey tarayıcıda çalışır; yapay zeka doğrudan Gemini'ye gider.
 
-## How it works
+Yayın adresi: **https://kemalgumussoy.github.io/mk-held/**
 
-- `index.html` shows a Google Sign-In button. The browser receives a signed Google ID
-  token and posts it to `/api/auth/google`.
-- `/api/auth/google` verifies the token, enforces the `@ielev.k12.tr` domain, and sets a
-  signed, HttpOnly session cookie. Only then does the app load.
-- `/api/gemini/*` (chat, generate-vocab, presentation-feedback, analyze-document, tts)
-  require that session cookie and call Gemini with the server-side key.
+## Nasıl çalışır
+- `index.html` bir Google ile Giriş düğmesi gösterir. Google kimlik jetonu (ID token)
+  tarayıcıda doğrulanır (aud, süre, `email_verified`) ve e-posta alanının
+  `@ielev.k12.tr` olup olmadığı kontrol edilir. Doğruysa uygulama açılır.
+- Uygulamanın `/api/gemini/*` çağrıları tarayıcıda yakalanır ve doğrudan Gemini'ye
+  (`config.js` içindeki anahtarla) gönderilir.
 
-## Required environment variables (set in Vercel → Project → Settings → Environment Variables)
+## Kurulum (hepsi tarayıcıdan)
 
-| Name | Value |
-| --- | --- |
-| `GOOGLE_CLIENT_ID` | `934745410729-etv5ilf7mgft2p4nv55tp3ltqpikuur8.apps.googleusercontent.com` |
-| `GEMINI_API_KEY` | your Gemini API key (from Google AI Studio → API keys) |
-| `SESSION_SECRET` | a long random string (see below) |
-| `GEMINI_MODEL` | *(optional)* defaults to `gemini-2.5-flash` |
+### 1) Gemini API anahtarı
+- https://aistudio.google.com/apikey → **Create API key**.
+- Google Cloud Console → **APIs & Services → Credentials** → o anahtarı aç →
+  **Application restrictions → Websites (HTTP referrers)** → şunu ekle:
+  `https://kemalgumussoy.github.io/*`
+- (Önerilir) anahtar için bir **kota/limit** belirle.
 
-## Deploy (all from the browser — iPad friendly)
+### 2) config.js
+- Depodaki `config.js` dosyasını düzenle, anahtarı yapıştır:
+  `window.GEMINI_API_KEY = "...";`
 
-1. **Vercel → Add New → Project → Import** this Git repository.
-2. Framework preset: **Other** (no build step). Leave build/output empty.
-3. Add the environment variables above, then **Deploy**.
-4. Copy your production URL, e.g. `https://mk-held.vercel.app`.
+### 3) Google OAuth
+- **Credentials →** OAuth istemcin → **Authorized JavaScript origins** →
+  `https://kemalgumussoy.github.io` ekle.
+- **OAuth consent screen / Audience → User type = Internal**
+  (sadece @ielev.k12.tr hesapları girsin).
 
-## Google Cloud Console (one-time)
+### 4) GitHub Pages
+- Repo **Settings → Pages → Source: Deploy from a branch → `main` / `(root)`**.
+- Birkaç dakika sonra site `https://kemalgumussoy.github.io/mk-held/` adresinde yayında.
 
-1. **APIs & Services → Credentials →** your OAuth client → **Authorized JavaScript origins**:
-   add your exact Vercel URL (e.g. `https://mk-held.vercel.app`). No redirect URI is needed
-   for this sign-in flow.
-2. **OAuth consent screen / Audience:** set **User type = Internal** so every @ielev.k12.tr
-   account can sign in and no one else. (If you are not a Workspace admin and must use
-   *External*, add the testers or publish the app.)
-3. Enable the **Generative Language API** for the project that owns your `GEMINI_API_KEY`
-   (or create the key in Google AI Studio).
-
-After the origin is saved, open the Vercel URL and sign in with an @ielev.k12.tr account.
+## Güvenlik notu
+Statik barındırmada Gemini anahtarı sayfada görünür; bu yüzden **HTTP referrer
+kısıtı + kota** şarttır. `@ielev.k12.tr` kapısı tarayıcıda uygulanır (teknik biri
+atlatabilir). Daha sıkı güvenlik için sunuculu (Vercel) sürüme geçilebilir.

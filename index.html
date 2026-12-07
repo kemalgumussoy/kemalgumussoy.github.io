@@ -9,6 +9,7 @@
     <link rel="apple-touch-icon" href="./icon.png" />
     <link rel="manifest" href="./manifest.json" />
     <title>MK-Held</title>
+    <script src="./config.js"></script>
     <style>
       #mk-gate, #mk-gate * { box-sizing: border-box; margin: 0; padding: 0; }
       #mk-gate {
@@ -66,25 +67,141 @@
     <script>
     (function () {
       "use strict";
-      // Public OAuth Client ID (safe to expose). Override by setting window.MK_GOOGLE_CLIENT_ID before this script.
-      var CLIENT_ID = window.MK_GOOGLE_CLIENT_ID ||
-        "934745410729-etv5ilf7mgft2p4nv55tp3ltqpikuur8.apps.googleusercontent.com";
+      var CLIENT_ID = window.GOOGLE_CLIENT_ID || "934745410729-etv5ilf7mgft2p4nv55tp3ltqpikuur8.apps.googleusercontent.com";
+      var ALLOWED_DOMAIN = "ielev.k12.tr";
+      var AUTH_KEY = "mk_ielev_auth";
+      var AUTH_TTL = 12 * 60 * 60 * 1000; // 12h
 
       var errEl = document.getElementById("mk-error");
-      function showError(msg) { errEl.textContent = msg; errEl.classList.add("show"); }
+      function showError(m) { errEl.textContent = m; errEl.classList.add("show"); }
       function clearError() { errEl.classList.remove("show"); }
 
-      // When the app logs out (clears current_user), also drop the server session and return to this gate.
-      try {
-        var _rm = localStorage.removeItem.bind(localStorage);
-        localStorage.removeItem = function (k) {
-          _rm(k);
-          if (k === "current_user") {
-            try { fetch("/api/auth/logout", { method: "POST" }).catch(function(){}); } catch (e) {}
-            try { location.reload(); } catch (e) {}
-          }
+      /* ---------------- Gemini (client-side, referrer-restricted key) --------- */
+      async function geminiGenerate(opts) {
+        var key = window.GEMINI_API_KEY || "";
+        var model = window.GEMINI_MODEL || "gemini-2.5-flash";
+        if (!key || key === "PASTE_YOUR_GEMINI_API_KEY_HERE") throw new Error("Gemini anahtarı ayarlanmamış (config.js).");
+        var body = { contents: opts.contents || [] };
+        if (opts.systemInstruction) body.systemInstruction = (typeof opts.systemInstruction === "string") ? { parts: [{ text: opts.systemInstruction }] } : opts.systemInstruction;
+        body.generationConfig = Object.assign({}, opts.generationConfig || {});
+        if (opts.json) body.generationConfig.responseMimeType = "application/json";
+        var url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+        var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (!r.ok) { var t = ""; try { t = (await r.text()).slice(0, 300); } catch (e) {} throw new Error("Gemini " + r.status + (t ? ": " + t : "")); }
+        var data = await r.json();
+        var cand = data && data.candidates && data.candidates[0];
+        var parts = (cand && cand.content && cand.content.parts) || [];
+        return parts.map(function (p) { return p && p.text ? p.text : ""; }).join("");
+      }
+      function clamp(s, n) { s = (s == null) ? "" : String(s); return s.length > n ? s.slice(0, n) : s; }
+      function parseJsonLoose(text) {
+        if (text == null) return null;
+        var t = String(text).trim();
+        var fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i); if (fence) t = fence[1].trim();
+        try { return JSON.parse(t); } catch (e) {}
+        var cands = ["{", "["].map(function (c) { var i = t.indexOf(c); return i === -1 ? Infinity : i; });
+        var first = Math.min.apply(null, cands);
+        var last = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+        if (first !== Infinity && last > first) { try { return JSON.parse(t.slice(first, last + 1)); } catch (e) {} }
+        return null;
+      }
+      function asArray(v, key) { if (Array.isArray(v)) return v; if (v && Array.isArray(v[key])) return v[key]; return []; }
+      function normCard(c) {
+        c = c || {}; var cat = (c.category === "Redemittel") ? "Redemittel" : "Vokabel";
+        return { de: String(c.de || c.german || c.wort || ""), tr: String(c.tr || c.turkish || c.tuerkisch || ""), example: String(c.example || c.beispiel || c.beispielsatz || ""), exampleTr: String(c.exampleTr || c.beispielTr || ""), category: cat };
+      }
+      function jsonResponse(obj, status) { return new Response(JSON.stringify(obj), { status: status || 200, headers: { "Content-Type": "application/json" } }); }
+
+      async function handleChat(b) {
+        var text = await geminiGenerate({ contents: Array.isArray(b.contents) ? b.contents : [], systemInstruction: b.systemInstruction });
+        return jsonResponse({ text: text });
+      }
+      async function handleGenerateVocab(b) {
+        var prompt =
+          "Du bist ein erfahrener Deutschlehrer für DSD I / Niveau B1 an der türkischen Schule İELEV. " +
+          "Erstelle aus den folgenden Präsentations-Inhalten die wichtigsten B1-Vokabeln UND passende Redemittel " +
+          "(feste Wendungen für eine mündliche Präsentation).\n\n" +
+          "Thema: " + clamp(b.topicTitle, 2000) + "\nGliederung: " + clamp(b.outline, 8000) +
+          "\nRedetext: " + clamp(b.speechText, 30000) + "\nNotizen: " + clamp(b.slidesNotes, 20000) + "\n\n" +
+          'Antworte AUSSCHLIESSLICH mit einem JSON-Array von Objekten, jedes mit genau diesen Feldern: ' +
+          '"de" (deutsches Wort/Redemittel), "tr" (türkische Übersetzung), "example" (deutscher Beispielsatz, B1), ' +
+          '"exampleTr" (türkische Übersetzung des Beispielsatzes), "category" ("Vokabel" oder "Redemittel"). ' +
+          "Gib 12 bis 20 Einträge zurück. Kein weiterer Text.";
+        var out = await geminiGenerate({ contents: [{ role: "user", parts: [{ text: prompt }] }], json: true });
+        return jsonResponse({ cards: asArray(parseJsonLoose(out), "cards").map(normCard) });
+      }
+      async function handlePresentationFeedback(b) {
+        var material = b.speechText || b.rawContent || "";
+        var prompt =
+          "Du bist ein strenger, aber motivierender Deutschlehrer (DSD I / B1) an der Schule İELEV. " +
+          "Gib einem Schüler konstruktives Feedback zu seiner mündlichen Präsentation. Schreibe auf Deutsch; " +
+          "Erklärungen dürfen zusätzlich kurz auf Türkisch sein.\n\n" +
+          "Thema: " + clamp(b.topicTitle, 2000) + "\nGliederung: " + clamp(b.outline, 8000) +
+          "\nPräsentation / Redetext: " + clamp(material, 60000) + "\nNotizen: " + clamp(b.slidesNotes, 20000) + "\n\n" +
+          'Antworte AUSSCHLIESSLICH mit einem JSON-Objekt mit genau diesen Feldern: ' +
+          '"summary" (kurze Gesamteinschätzung, 2-3 Sätze, Deutsch), "errors" (Array von {"original","correction","explanation"}), ' +
+          '"strengths" (Array von Strings), "improvements" (Array von Strings). ' +
+          "Wenn es keine sprachlichen Fehler gibt, gib ein leeres errors-Array zurück. Kein weiterer Text.";
+        var out = await geminiGenerate({ contents: [{ role: "user", parts: [{ text: prompt }] }], json: true });
+        var fb = parseJsonLoose(out) || {};
+        var feedback = {
+          summary: String(fb.summary || ""),
+          errors: asArray(fb, "errors").map(function (e) { e = e || {}; return { original: String(e.original || e.fehler || ""), correction: String(e.correction || e.korrektur || ""), explanation: String(e.explanation || e.erklaerung || e["erklärung"] || "") }; }),
+          strengths: asArray(fb, "strengths").map(String),
+          improvements: asArray(fb, "improvements").map(String)
         };
-      } catch (e) {}
+        return jsonResponse({ feedback: feedback });
+      }
+      async function handleAnalyzeDocument(b) {
+        var text = clamp(b.textContent || b.text || "", 120000);
+        var instruction = b.prompt ? String(b.prompt) : "Extrahiere oder erstelle aus diesem Dokument die wichtigsten B1-Vokabeln und Redemittel.";
+        var prompt = "Du bist ein Deutschlehrer (B1 / DSD I) an der Schule İELEV.\n" + instruction +
+          '\n\nDokument-Inhalt:\n"""\n' + text + '\n"""\n\n' +
+          'Antworte AUSSCHLIESSLICH mit einem JSON-Array von Objekten mit genau diesen Feldern: ' +
+          '"de" (Deutsch), "tr" (Türkisch), "example" (deutscher Beispielsatz), "exampleTr" (türkischer Beispielsatz), ' +
+          '"category" ("Vokabel" oder "Redemittel"). Kein weiterer Text.';
+        var out = await geminiGenerate({ contents: [{ role: "user", parts: [{ text: prompt }] }], json: true });
+        return jsonResponse({ data: asArray(parseJsonLoose(out), "data").map(normCard) });
+      }
+
+      // Intercept the app's /api/gemini/* calls and answer them with Gemini directly.
+      var origFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        var url = ""; try { url = (typeof input === "string") ? input : (input && input.url) || ""; } catch (e) {}
+        if (url.indexOf("/api/gemini/") === -1) return origFetch(input, init);
+        return (async function () {
+          if (url.indexOf("/tts") !== -1) return jsonResponse({}); // browser speechSynthesis fallback
+          var b = {}; try { var raw = init && init.body; if (typeof raw === "string") b = JSON.parse(raw); else if (raw && typeof raw.text === "function") b = JSON.parse(await raw.text()); } catch (e) {}
+          try {
+            if (url.indexOf("/chat") !== -1) return await handleChat(b);
+            if (url.indexOf("/generate-vocab") !== -1) return await handleGenerateVocab(b);
+            if (url.indexOf("/presentation-feedback") !== -1) return await handlePresentationFeedback(b);
+            if (url.indexOf("/analyze-document") !== -1) return await handleAnalyzeDocument(b);
+            return jsonResponse({ error: "Unbekannter Endpunkt." }, 404);
+          } catch (err) { return jsonResponse({ error: String(err && err.message || err).slice(0, 300) }, 502); }
+        })();
+      };
+
+      /* ---------------- Google Sign-In gate (client-side) -------------------- */
+      function b64urlDecode(s) {
+        s = String(s).replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+        return decodeURIComponent(Array.prototype.map.call(atob(s), function (c) { return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2); }).join(""));
+      }
+      async function verifyCredential(cred) {
+        var payload = null;
+        try { var r = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(cred)); if (r.ok) payload = await r.json(); } catch (e) {}
+        if (!payload) { try { payload = JSON.parse(b64urlDecode(String(cred).split(".")[1])); } catch (e) { payload = null; } }
+        if (!payload) throw new Error("token");
+        if (payload.aud !== CLIENT_ID) throw new Error("aud");
+        var iss = payload.iss || ""; if (iss !== "accounts.google.com" && iss !== "https://accounts.google.com") throw new Error("iss");
+        if (payload.exp && Date.now() / 1000 > Number(payload.exp)) throw new Error("exp");
+        var email = String(payload.email || "").toLowerCase();
+        var ev = payload.email_verified === true || payload.email_verified === "true";
+        if (!email || !ev) throw new Error("email");
+        var okDomain = (payload.hd && String(payload.hd).toLowerCase() === ALLOWED_DOMAIN) || email.endsWith("@" + ALLOWED_DOMAIN);
+        if (!okDomain) { var e = new Error("domain"); e.code = "DOMAIN"; throw e; }
+        return { email: email, name: payload.name || payload.given_name || email.split("@")[0] };
+      }
 
       function deriveName(email) {
         var local = String(email || "").split("@")[0].replace(/[._\-]+/g, " ").trim();
@@ -92,14 +209,16 @@
         return local.split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
       }
       function seedCurrentUser(name, email) {
-        try {
-          var cur = localStorage.getItem("current_user");
-          if (cur) { var o = JSON.parse(cur); if (o && !(o.name === "Schüler" && !o.lastActive && !o.createdAt)) return; }
-        } catch (e) {}
+        try { var cur = localStorage.getItem("current_user"); if (cur) { var o = JSON.parse(cur); if (o && !(o.name === "Schüler" && !o.lastActive && !o.createdAt)) return; } } catch (e) {}
         var now = Date.now();
-        var user = { name: name || deriveName(email), email: String(email || ""), campus: "125 YIL", stufe: "8", klasse: "A", isGuest: false, isGoogle: true, lastActive: now, createdAt: now };
-        try { localStorage.setItem("current_user", JSON.stringify(user)); } catch (e) {}
+        try { localStorage.setItem("current_user", JSON.stringify({ name: name || deriveName(email), email: String(email || ""), campus: "125 YIL", stufe: "8", klasse: "A", isGuest: false, isGoogle: true, lastActive: now, createdAt: now })); } catch (e) {}
       }
+
+      // When the app logs out, drop our auth too and return to the gate.
+      try {
+        var _rm = localStorage.removeItem.bind(localStorage);
+        localStorage.removeItem = function (k) { _rm(k); if (k === "current_user") { try { _rm(AUTH_KEY); } catch (e) {} try { location.reload(); } catch (e) {} } };
+      } catch (e) {}
 
       var booted = false;
       function bootApp(name, email) {
@@ -113,53 +232,41 @@
         var iv = setInterval(function () { tries++; if ((root && root.childNodes.length > 0) || tries > 60) { clearInterval(iv); if (boot) boot.classList.remove("show"); } }, 150);
       }
 
-      // The GIS callback: we receive a signed Google ID token ("credential").
+      function storedAuth() {
+        try { var a = JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); if (a && a.email && a.exp && Date.now() < a.exp && String(a.email).toLowerCase().endsWith("@" + ALLOWED_DOMAIN)) return a; } catch (e) {} return null;
+      }
+
       window.__mkOnCredential = function (resp) {
         clearError();
-        var wrap = document.getElementById("mk-btnwrap");
-        if (wrap) wrap.innerHTML = '<div class="mk-spin"></div>';
-        fetch("/api/auth/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: resp.credential }) })
-          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
-          .then(function (out) {
-            if (out.ok && out.d && out.d.email) { bootApp(out.d.name, out.d.email); return; }
-            renderButton();
-            showError((out.d && out.d.error) || "Giriş başarısız. / Anmeldung fehlgeschlagen.");
-          })
-          .catch(function () { renderButton(); showError("Bağlantı hatası. Lütfen tekrar dene. / Verbindungsfehler."); });
+        var wrap = document.getElementById("mk-btnwrap"); if (wrap) wrap.innerHTML = '<div class="mk-spin"></div>';
+        verifyCredential(resp.credential).then(function (u) {
+          try { localStorage.setItem(AUTH_KEY, JSON.stringify({ email: u.email, name: u.name, exp: Date.now() + AUTH_TTL })); } catch (e) {}
+          bootApp(u.name, u.email);
+        }).catch(function (err) {
+          renderButton();
+          if (err && err.code === "DOMAIN") showError("Sadece @ielev.k12.tr hesapları giriş yapabilir. / Nur @ielev.k12.tr-Konten dürfen sich anmelden.");
+          else showError("Giriş doğrulanamadı. Lütfen tekrar dene. / Anmeldung konnte nicht geprüft werden.");
+        });
       };
 
       function renderButton() {
-        var wrap = document.getElementById("mk-btnwrap"); if (!wrap) return;
-        wrap.innerHTML = "";
-        try {
-          google.accounts.id.renderButton(wrap, { type: "standard", theme: "filled_blue", size: "large", shape: "pill", text: "signin_with", logo_alignment: "left", width: 300 });
-        } catch (e) {
-          showError("Google giriş bileşeni yüklenemedi. / Google-Anmeldung konnte nicht geladen werden.");
-        }
+        var wrap = document.getElementById("mk-btnwrap"); if (!wrap) return; wrap.innerHTML = "";
+        try { google.accounts.id.renderButton(wrap, { type: "standard", theme: "filled_blue", size: "large", shape: "pill", text: "signin_with", logo_alignment: "left", width: 300 }); }
+        catch (e) { showError("Google giriş bileşeni yüklenemedi. / Google-Anmeldung konnte nicht geladen werden."); }
       }
-
       function startGis() {
         if (!(window.google && google.accounts && google.accounts.id)) return false;
-        google.accounts.id.initialize({ client_id: CLIENT_ID, callback: window.__mkOnCredential, auto_select: false, cancel_on_tap_outside: true, ux_mode: "popup" });
+        google.accounts.id.initialize({ client_id: CLIENT_ID, callback: window.__mkOnCredential, auto_select: false, cancel_on_tap_outside: true });
         renderButton();
         try { google.accounts.id.prompt(); } catch (e) {}
         return true;
       }
 
-      // Already have a valid server session? Skip the gate.
       function init() {
-        fetch("/api/auth/me", { method: "GET" })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (me) {
-            if (me && me.email) { bootApp(me.name, me.email); return; }
-            // Wait for the GIS library, then show the button.
-            var n = 0; var t = setInterval(function () { n++; if (startGis() || n > 100) clearInterval(t); }, 100);
-          })
-          .catch(function () {
-            var n = 0; var t = setInterval(function () { n++; if (startGis() || n > 100) clearInterval(t); }, 100);
-          });
+        var a = storedAuth();
+        if (a) { bootApp(a.name, a.email); return; }
+        var n = 0; var t = setInterval(function () { n++; if (startGis() || n > 120) clearInterval(t); }, 100);
       }
-
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
     })();
     </script>
