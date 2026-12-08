@@ -12,3 +12,10 @@ window.GEMINI_MODEL = "gemini-2.5-flash";
 
 // Google OAuth Client ID (herkese açık olması normaldir)
 window.GOOGLE_CLIENT_ID = "934745410729-etv5ilf7mgft2p4nv55tp3ltqpikuur8.apps.googleusercontent.com";
+
+// Admin (öğretmen) e-postaları. Buradaki hesaplar girişte OTOMATİK öğretmen
+// moduna geçer (gizli şifreye gerek kalmaz). Başka birini admin yapmak için
+// e-postasını bu listeye ekle (virgülle), kaydet.
+window.ADMIN_EMAILS = [
+  "yzenginobuz@ielev.k12.tr"
+];

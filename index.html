@@ -208,10 +208,23 @@
         if (!local) return "Schüler";
         return local.split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
       }
+      function isAdmin(email) {
+        var list = (window.ADMIN_EMAILS || []).map(function (e) { return String(e).toLowerCase(); });
+        return list.indexOf(String(email || "").toLowerCase()) !== -1;
+      }
       function seedCurrentUser(name, email) {
-        try { var cur = localStorage.getItem("current_user"); if (cur) { var o = JSON.parse(cur); if (o && !(o.name === "Schüler" && !o.lastActive && !o.createdAt)) return; } } catch (e) {}
+        var admin = isAdmin(email);
         var now = Date.now();
-        try { localStorage.setItem("current_user", JSON.stringify({ name: name || deriveName(email), email: String(email || ""), campus: "125 YIL", stufe: "8", klasse: "A", isGuest: false, isGoogle: true, lastActive: now, createdAt: now })); } catch (e) {}
+        try {
+          var cur = JSON.parse(localStorage.getItem("current_user") || "null");
+          if (cur && !(cur.name === "Schüler" && !cur.lastActive && !cur.createdAt)) {
+            // keep the existing profile, but refresh the admin flag + email on each login
+            cur.isTeacher = admin; if (!cur.email) cur.email = String(email || ""); cur.lastActive = now;
+            localStorage.setItem("current_user", JSON.stringify(cur));
+            return;
+          }
+        } catch (e) {}
+        try { localStorage.setItem("current_user", JSON.stringify({ name: name || deriveName(email), email: String(email || ""), campus: "125 YIL", stufe: "8", klasse: "A", isGuest: false, isGoogle: true, isTeacher: admin, lastActive: now, createdAt: now })); } catch (e) {}
       }
 
       // When the app logs out, drop our auth too and return to the gate.
