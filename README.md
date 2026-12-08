@@ -4,7 +4,7 @@ Orijinal "MK-Held" ön yüzü (değiştirilmeden), **gerçek Google Sign-In** il
 **@ielev.k12.tr** hesaplarına kısıtlı, **kayıt yok**. Statik barındırma için her
 şey tarayıcıda çalışır; yapay zeka doğrudan Gemini'ye gider.
 
-Yayın adresi: **https://kemalgumussoy.github.io/mk-held/**
+Yayın adresi: **https://kemalgumussoy.github.io/**
 
 ## Nasıl çalışır
 - `index.html` bir Google ile Giriş düğmesi gösterir. Google kimlik jetonu (ID token)
@@ -34,7 +34,7 @@ Yayın adresi: **https://kemalgumussoy.github.io/mk-held/**
 
 ### 4) GitHub Pages
 - Repo **Settings → Pages → Source: Deploy from a branch → `main` / `(root)`**.
-- Birkaç dakika sonra site `https://kemalgumussoy.github.io/mk-held/` adresinde yayında.
+- Birkaç dakika sonra site `https://kemalgumussoy.github.io/` adresinde yayında.
 
 ## Güvenlik notu
 Statik barındırmada Gemini anahtarı sayfada görünür; bu yüzden **HTTP referrer
