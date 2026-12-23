@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TEKNOFEST Barkod & Stok Yönetim Sistemi</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- JsBarcode: barkod üretme için (yerel kopya — internet gerekmez) -->
+  <script src="vendor/JsBarcode.all.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">▦</span>
+      <div>
+        <h1>TEKNOFEST Stok Yönetimi</h1>
+        <p class="sub">Barkod tabanlı stok takip sistemi</p>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-view="scan">⎯ Barkod / Stok</button>
+      <button class="tab" data-view="products">▤ Ürünler</button>
+      <button class="tab" data-view="labels">⧉ Etiket Yazdır</button>
+      <button class="tab" data-view="reports">◴ Raporlar</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ BARKOD / STOK GİRİŞ-ÇIKIŞ ============ -->
+    <section id="view-scan" class="view active">
+      <div class="scan-wrap">
+        <div class="card scan-card">
+          <h2>Barkod Okut</h2>
+          <p class="hint">USB okuyucuyu kullan ya da barkodu elle yazıp Enter'a bas.
+            İşlem türünü seç, sonra okut.</p>
+
+          <div class="mode-toggle">
+            <button id="modeIn" class="mode in active">⬆ Stok Girişi</button>
+            <button id="modeOut" class="mode out">⬇ Stok Çıkışı / Satış</button>
+          </div>
+
+          <div class="qty-row">
+            <label>Miktar</label>
+            <div class="stepper">
+              <button id="qtyMinus" type="button">−</button>
+              <input id="scanQty" type="number" value="1" min="1" step="1">
+              <button id="qtyPlus" type="button">+</button>
+            </div>
+          </div>
+
+          <input id="scanInput" class="scan-input" type="text"
+                 placeholder="Barkodu okutun veya yazın…" autocomplete="off">
+          <div id="scanFeedback" class="scan-feedback"></div>
+        </div>
+
+        <div class="card last-item-card">
+          <h2>Son İşlem</h2>
+          <div id="lastItem" class="last-item empty">Henüz işlem yapılmadı.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Son Hareketler</h2>
+        <div class="table-scroll">
+          <table id="movementTable">
+            <thead>
+              <tr><th>Zaman</th><th>Ürün</th><th>Barkod</th><th>Tür</th><th>Miktar</th><th>Kalan</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ÜRÜNLER ============ -->
+    <section id="view-products" class="view">
+      <div class="card">
+        <div class="section-head">
+          <h2>Ürün Kataloğu</h2>
+          <div class="actions">
+            <input id="productSearch" class="search" type="text" placeholder="Ara (ad / barkod / kategori)…">
+            <button id="addProductBtn" class="btn primary">+ Yeni Ürün</button>
+            <button id="exportJsonBtn" class="btn">⭳ JSON Dışa Aktar</button>
+            <button id="exportCsvBtn" class="btn">⭳ CSV Dışa Aktar</button>
+            <label class="btn file-btn">⭱ İçe Aktar
+              <input id="importFile" type="file" accept=".json,.csv" hidden>
+            </label>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table id="productTable">
+            <thead>
+              <tr>
+                <th>Barkod</th><th>Ad</th><th>Kategori</th>
+                <th class="num">Fiyat (₺)</th><th class="num">Stok</th>
+                <th class="num">Min. Stok</th><th>İşlem</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="productEmpty" class="empty-state">Henüz ürün yok. "Yeni Ürün" ile ekleyin veya bir dosya içe aktarın.</p>
+      </div>
+    </section>
+
+    <!-- ============ ETİKET YAZDIR ============ -->
+    <section id="view-labels" class="view">
+      <div class="card no-print">
+        <h2>Barkod Etiketi Yazdır</h2>
+        <p class="hint">Ürünleri seçin, etiketler aşağıda önizlenir. "Yazdır" ile çıktı alın.</p>
+        <div class="label-controls">
+          <select id="labelProduct"><option value="">— Ürün seç —</option></select>
+          <label>Adet <input id="labelCount" type="number" value="1" min="1" style="width:70px"></label>
+          <button id="addLabelBtn" class="btn primary">Etikete Ekle</button>
+          <button id="clearLabelsBtn" class="btn">Temizle</button>
+          <button id="printLabelsBtn" class="btn primary">🖶 Yazdır</button>
+        </div>
+      </div>
+      <div id="labelSheet" class="label-sheet"></div>
+    </section>
+
+    <!-- ============ RAPORLAR ============ -->
+    <section id="view-reports" class="view">
+      <div class="stat-grid">
+        <div class="stat-card"><span class="stat-num" id="statProducts">0</span><span class="stat-label">Ürün Çeşidi</span></div>
+        <div class="stat-card"><span class="stat-num" id="statUnits">0</span><span class="stat-label">Toplam Stok Adedi</span></div>
+        <div class="stat-card"><span class="stat-num" id="statValue">₺0</span><span class="stat-label">Stok Değeri</span></div>
+        <div class="stat-card warn"><span class="stat-num" id="statLow">0</span><span class="stat-label">Düşük Stok</span></div>
+      </div>
+
+      <div class="card">
+        <h2>⚠ Düşük Stok Uyarıları</h2>
+        <div class="table-scroll">
+          <table id="lowStockTable">
+            <thead><tr><th>Ürün</th><th>Barkod</th><th class="num">Mevcut</th><th class="num">Min.</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="lowStockEmpty" class="empty-state ok">Düşük stokta ürün yok. 👍</p>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>Tüm Hareket Geçmişi</h2>
+          <button id="clearHistoryBtn" class="btn danger">Geçmişi Temizle</button>
+        </div>
+        <div class="table-scroll">
+          <table id="historyTable">
+            <thead><tr><th>Zaman</th><th>Ürün</th><th>Barkod</th><th>Tür</th><th class="num">Miktar</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ ÜRÜN EKLE/DÜZENLE MODALI ============ -->
+  <div id="productModal" class="modal-overlay">
+    <div class="modal">
+      <h2 id="modalTitle">Yeni Ürün</h2>
+      <form id="productForm">
+        <input type="hidden" id="pOriginalBarcode">
+        <div class="form-grid">
+          <label>Barkod *
+            <div class="barcode-field">
+              <input id="pBarcode" type="text" required placeholder="Okut, yaz veya üret">
+              <button type="button" id="genBarcodeBtn" class="btn small">Üret</button>
+            </div>
+          </label>
+          <label>Ürün Adı *
+            <input id="pName" type="text" required>
+          </label>
+          <label>Kategori
+            <input id="pCategory" type="text" list="catList">
+            <datalist id="catList"></datalist>
+          </label>
+          <label>Fiyat (₺)
+            <input id="pPrice" type="number" step="0.01" min="0" value="0">
+          </label>
+          <label>Stok Adedi
+            <input id="pStock" type="number" step="1" min="0" value="0">
+          </label>
+          <label>Min. Stok (uyarı eşiği)
+            <input id="pMin" type="number" step="1" min="0" value="5">
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="cancelModalBtn" class="btn">İptal</button>
+          <button type="submit" class="btn primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
