@@ -168,14 +168,32 @@ tbody tr:hover{background:var(--panel-2)}
   padding:9px 12px;border-radius:9px;border:1px solid var(--line);
   background:var(--bg);color:var(--text);font-size:14px;
 }
-.label-sheet{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
-.label{
-  background:#fff;color:#000;border:1px solid #ccc;border-radius:6px;
-  padding:8px 10px;text-align:center;width:200px;
+/* ---- Tanex TW-2021: A4, 3 sütun x 7 satır = 21 etiket, 63.5 x 38.1 mm ---- */
+.label-sheet{
+  --lbl-w:63.5mm; --lbl-h:38.1mm;
+  --sheet-mx:7.75mm;      /* sol/sağ kenar boşluğu */
+  --sheet-my:15.1mm;      /* üst/alt kenar boşluğu */
+  display:grid;
+  grid-template-columns:repeat(3, var(--lbl-w));
+  grid-auto-rows:var(--lbl-h);
+  gap:0;
+  justify-content:center;
+  background:#fff;
+  width:210mm;
+  margin:16px auto 0;
+  padding:var(--sheet-my) var(--sheet-mx);
+  box-shadow:var(--shadow);
 }
-.label .lbl-name{font-size:12px;font-weight:700;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.label .lbl-price{font-size:11px;color:#333;margin-top:2px}
-.label svg{max-width:100%}
+.label{
+  background:#fff;color:#000;
+  box-sizing:border-box;
+  width:var(--lbl-w);height:var(--lbl-h);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:2mm 3mm;text-align:center;overflow:hidden;
+  border:1px dashed #d0d0d0;   /* ekranda kesim kılavuzu; baskıda gizlenir */
+}
+.label .lbl-name{font-size:10px;font-weight:700;margin-bottom:1mm;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.label svg{max-width:100%;height:auto}
 
 /* ---------- Toast ---------- */
 .toast{
@@ -188,13 +206,20 @@ tbody tr:hover{background:var(--panel-2)}
 .toast.err{border-color:var(--danger)}
 .toast.ok{border-color:var(--in)}
 
-/* ---------- Print ---------- */
+/* ---------- Print: Tanex TW-2021 (A4, 3x7) ---------- */
+@page{ size:A4; margin:0; }
 @media print{
-  body{background:#fff}
+  html,body{background:#fff;margin:0;padding:0}
   .topbar,.no-print,.toast{display:none!important}
-  main{padding:0;max-width:none}
+  main{padding:0;margin:0;max-width:none}
   .view{display:none!important}
   #view-labels.active{display:block!important}
-  .label-sheet{gap:4px}
-  .label{border:1px solid #000;page-break-inside:avoid}
+  .label-sheet{
+    margin:0;width:210mm;box-shadow:none;
+    padding:var(--sheet-my) var(--sheet-mx);
+  }
+  .label{
+    border:none;              /* baskıda kesim çizgileri görünmesin */
+    page-break-inside:avoid;break-inside:avoid;
+  }
 }

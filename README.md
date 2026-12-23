@@ -8,7 +8,8 @@ dışa/içe aktarılabilir. GitHub Pages'te doğrudan yayınlanabilir.
 
 - **Barkod / Stok** — USB barkod okuyucu (veya elle giriş) ile stok giriş/çıkış, miktar seçimi, son hareketler.
 - **Ürünler** — ürün ekle / düzenle / sil, kategori, fiyat, stok ve min. stok eşiği; arama; JSON & CSV dışa/içe aktarım.
-- **Etiket Yazdır** — ürüne barkod üret (EAN-13 geçerli kontrol hanesi) ve yazdırılabilir etiket sayfası.
+- **Etiket Yazdır** — ürüne barkod üret (EAN-13 geçerli kontrol hanesi) ve **Tanex TW-2021** formatına
+  (A4, 3×7 = 21 etiket, 63.5 × 38.1 mm) hizalanmış yazdırılabilir etiket sayfası. Yazdırırken kenar boşluklarını "Yok", ölçeği %100 seçin.
 - **Raporlar** — toplam ürün/adet/değer, düşük stok uyarıları, tüm hareket geçmişi.
 
 ## Kullanım

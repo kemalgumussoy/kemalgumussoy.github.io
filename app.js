@@ -405,16 +405,16 @@
     wrap.className = "label";
     wrap.innerHTML = `
       <div class="lbl-name">${esc(p.name)}</div>
-      <svg></svg>
-      <div class="lbl-price">${money(p.price)}</div>`;
+      <svg></svg>`;
     $("#labelSheet").appendChild(wrap);
+    // Tanex TW-2021 (63.5 x 38.1 mm) etikete sığacak kompakt barkod
+    const opts = { width: 1.4, height: 40, fontSize: 12, margin: 2, textMargin: 1 };
     try {
-      JsBarcode(wrap.querySelector("svg"), String(p.barcode), {
-        format: isEAN13(p.barcode) ? "EAN13" : "CODE128",
-        width: 1.6, height: 45, fontSize: 13, margin: 4
-      });
+      JsBarcode(wrap.querySelector("svg"), String(p.barcode),
+        Object.assign({ format: isEAN13(p.barcode) ? "EAN13" : "CODE128" }, opts));
     } catch {
-      JsBarcode(wrap.querySelector("svg"), String(p.barcode), {format:"CODE128", width:1.6, height:45, fontSize:13, margin:4});
+      JsBarcode(wrap.querySelector("svg"), String(p.barcode),
+        Object.assign({ format: "CODE128" }, opts));
     }
   }
   function isEAN13(b){ return /^\d{13}$/.test(String(b)); }
