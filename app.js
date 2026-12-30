@@ -52,15 +52,32 @@
 
   function focusScan(){ setTimeout(()=> scanInput.focus(), 50); }
 
-  // USB okuyucu = klavye + Enter. Enter'a basınca sorgula.
+  // Enter'a basınca hemen sorgula (okuyucu çoğu zaman Enter ekler).
   scanInput.addEventListener("keydown", e => {
     if (e.key === "Enter"){
       e.preventDefault();
+      clearTimeout(autoTimer);
       const code = scanInput.value.trim();
       if (code) queryBarcode(code);
       scanInput.value = "";
       focusScan();
     }
+  });
+
+  // Yazıldığı/okutulduğu anda otomatik sorgula: yazma durunca (debounce) çalışır.
+  // Böylece Enter beklemeye gerek kalmaz; okuyucu da elle yazım da yakalanır.
+  let autoTimer = null;
+  scanInput.addEventListener("input", () => {
+    clearTimeout(autoTimer);
+    const code = scanInput.value.trim();
+    if (!code) return;
+    autoTimer = setTimeout(() => {
+      if (scanInput.value.trim() === code){   // bu arada yazmaya devam etmediyse
+        queryBarcode(code);
+        scanInput.value = "";
+        focusScan();
+      }
+    }, 350);  // 350 ms yazma yoksa sorgula
   });
 
   function queryBarcode(barcode){
