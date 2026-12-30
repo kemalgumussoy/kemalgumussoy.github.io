@@ -7,18 +7,15 @@
   "use strict";
 
   const STORE_KEY = "teknofest_stok_v1";
-  const HIST_KEY  = "teknofest_hareket_v1";
 
   /* ---------- Veri katmanı ---------- */
   let products = load(STORE_KEY, []);   // {barcode, name, category, price, stock, min}
-  let history  = load(HIST_KEY, []);    // {ts, barcode, name, type:'in'|'out', qty}
 
   function load(key, fallback){
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
     catch { return fallback; }
   }
   function saveProducts(){ localStorage.setItem(STORE_KEY, JSON.stringify(products)); }
-  function saveHistory(){ localStorage.setItem(HIST_KEY, JSON.stringify(history)); }
 
   function findProduct(barcode){
     return products.find(p => String(p.barcode) === String(barcode));
@@ -29,10 +26,6 @@
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   const money = n => "₺" + Number(n||0).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  function fmtTime(ts){
-    const d = new Date(ts);
-    return d.toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
-  }
   function toast(msg, kind=""){
     const t = $("#toast");
     t.textContent = msg;
@@ -53,69 +46,36 @@
   }));
 
   /* ============================================================
-     BARKOD OKUMA + STOK GİRİŞ/ÇIKIŞ
+     BARKOD SORGULAMA — stok değişmez, sadece ürün bilgisi gösterilir
      ============================================================ */
-  let scanMode = "in"; // 'in' | 'out'
   const scanInput = $("#scanInput");
 
   function focusScan(){ setTimeout(()=> scanInput.focus(), 50); }
 
-  $("#modeIn").addEventListener("click", ()=> setMode("in"));
-  $("#modeOut").addEventListener("click", ()=> setMode("out"));
-  function setMode(m){
-    scanMode = m;
-    $("#modeIn").classList.toggle("active", m==="in");
-    $("#modeOut").classList.toggle("active", m==="out");
-    focusScan();
-  }
-
-  // Miktar stepper
-  $("#qtyPlus").addEventListener("click", ()=>{ const q=$("#scanQty"); q.value=Math.max(1,(+q.value||0)+1); });
-  $("#qtyMinus").addEventListener("click", ()=>{ const q=$("#scanQty"); q.value=Math.max(1,(+q.value||0)-1); });
-
-  // USB okuyucu = klavye + Enter. Enter'a basınca işle.
+  // USB okuyucu = klavye + Enter. Enter'a basınca sorgula.
   scanInput.addEventListener("keydown", e => {
     if (e.key === "Enter"){
       e.preventDefault();
       const code = scanInput.value.trim();
-      if (code) processScan(code);
+      if (code) queryBarcode(code);
       scanInput.value = "";
       focusScan();
     }
   });
 
-  function processScan(barcode){
-    const qty = Math.max(1, parseInt($("#scanQty").value) || 1);
+  function queryBarcode(barcode){
     const p = findProduct(barcode);
 
     if (!p){
-      setFeedback(`Barkod bulunamadı: ${barcode}. Önce ürünü ekleyin.`, "err");
+      setFeedback(`Barkod bulunamadı: ${barcode}`, "err");
       toast("Ürün bulunamadı", "err");
-      // Hızlı ekleme için modalı barkod dolu aç
-      openProductModal(null, barcode);
+      renderNotFound(barcode);
       return;
     }
 
-    if (scanMode === "out" && p.stock < qty){
-      setFeedback(`Yetersiz stok! "${p.name}" mevcut: ${p.stock}, istenen: ${qty}.`, "err");
-      toast("Yetersiz stok", "err");
-      return;
-    }
-
-    p.stock += (scanMode === "in" ? qty : -qty);
-    saveProducts();
-
-    history.unshift({ ts: Date.now(), barcode: p.barcode, name: p.name, type: scanMode, qty });
-    if (history.length > 2000) history.length = 2000;
-    saveHistory();
-
-    const label = scanMode === "in" ? "Giriş" : "Çıkış";
-    setFeedback(`✓ ${label}: ${p.name} — ${qty} adet. Kalan stok: ${p.stock}`, "ok");
-    toast(`${label} kaydedildi`, "ok");
-    renderLastItem(p, scanMode, qty);
-    renderMovements();
-
-    if (p.stock <= p.min) toast(`⚠ "${p.name}" düşük stokta (${p.stock})`, "err");
+    setFeedback(`✓ ${p.name} — ${p.stock} adet`, "ok");
+    toast(`${p.name}: ${p.stock} adet`, "ok");
+    renderResult(p);
   }
 
   function setFeedback(msg, kind){
@@ -124,31 +84,28 @@
     f.className = "scan-feedback " + kind;
   }
 
-  function renderLastItem(p, type, qty){
+  function renderResult(p){
     const el = $("#lastItem");
+    const low = p.stock <= p.min;
     el.classList.remove("empty");
     el.innerHTML = `
-      <span class="li-name">${esc(p.name)}</span>
-      <span class="li-tag ${type}">${type==="in"?"⬆ Giriş":"⬇ Çıkış"} ${qty} adet</span><br>
-      Barkod: ${esc(p.barcode)}<br>
-      Güncel stok: <strong>${p.stock}</strong> &nbsp;•&nbsp; Fiyat: ${money(p.price)}
+      <div class="res-name">${esc(p.name)}</div>
+      <div class="res-qty ${low?"low":""}">${p.stock} <span>adet</span></div>
+      <div class="res-meta">
+        <div><span class="res-label">Kategori</span>${esc(p.category||"—")}</div>
+        <div><span class="res-label">Barkod</span>${esc(p.barcode)}</div>
+      </div>
+      ${low?'<div class="res-warn">⚠ Düşük stok</div>':''}
     `;
   }
 
-  function renderMovements(){
-    const tb = $("#movementTable tbody");
-    const rows = history.slice(0, 15).map(h => {
-      const p = findProduct(h.barcode);
-      return `<tr>
-        <td>${fmtTime(h.ts)}</td>
-        <td>${esc(h.name)}</td>
-        <td>${esc(h.barcode)}</td>
-        <td><span class="pill ${h.type}">${h.type==="in"?"Giriş":"Çıkış"}</span></td>
-        <td class="num">${h.type==="in"?"+":"−"}${h.qty}</td>
-        <td class="num">${p ? p.stock : "—"}</td>
-      </tr>`;
-    }).join("");
-    tb.innerHTML = rows || `<tr><td colspan="6" class="empty-state">Hareket yok.</td></tr>`;
+  function renderNotFound(barcode){
+    const el = $("#lastItem");
+    el.classList.remove("empty");
+    el.innerHTML = `
+      <div class="res-name notfound">Ürün bulunamadı</div>
+      <div class="res-meta"><div><span class="res-label">Okutulan barkod</span>${esc(barcode)}</div></div>
+    `;
   }
 
   /* ============================================================
@@ -436,23 +393,7 @@
       <tr><td>${esc(p.name)}</td><td>${esc(p.barcode)}</td>
       <td class="num stock-low">${p.stock}</td><td class="num">${p.min}</td></tr>`).join("");
     $("#lowStockEmpty").style.display = low.length ? "none" : "block";
-
-    $("#historyTable tbody").innerHTML = history.slice(0,300).map(h=>`
-      <tr><td>${fmtTime(h.ts)}</td><td>${esc(h.name)}</td><td>${esc(h.barcode)}</td>
-      <td><span class="pill ${h.type}">${h.type==="in"?"Giriş":"Çıkış"}</span></td>
-      <td class="num">${h.type==="in"?"+":"−"}${h.qty}</td></tr>`).join("")
-      || `<tr><td colspan="5" class="empty-state">Hareket geçmişi boş.</td></tr>`;
   }
-
-  $("#clearHistoryBtn").addEventListener("click", () => {
-    if (confirm("Tüm hareket geçmişi silinsin mi? (Stok adetleri değişmez.)")){
-      history = [];
-      saveHistory();
-      renderReports();
-      renderMovements();
-      toast("Geçmiş temizlendi");
-    }
-  });
 
   /* ============================================================
      GÖMÜLÜ PRESET — TEKNOFEST malzeme listesi
@@ -501,7 +442,6 @@
   /* ---------- Başlat ---------- */
   applyPreset();
   renderProducts();
-  renderMovements();
   fillLabelSelect();
   focusScan();
 

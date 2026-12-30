@@ -26,49 +26,21 @@
   </header>
 
   <main>
-    <!-- ============ BARKOD / STOK GİRİŞ-ÇIKIŞ ============ -->
+    <!-- ============ BARKOD SORGULAMA ============ -->
     <section id="view-scan" class="view active">
-      <div class="scan-wrap">
-        <div class="card scan-card">
-          <h2>Barkod Okut</h2>
-          <p class="hint">USB okuyucuyu kullan ya da barkodu elle yazıp Enter'a bas.
-            İşlem türünü seç, sonra okut.</p>
+      <div class="card scan-card">
+        <h2>Barkod Sorgula</h2>
+        <p class="hint">USB okuyucuyu kullan ya da barkodu elle yazıp Enter'a bas.
+          Ürünün adı, kategorisi ve kaç adet olduğu gösterilir. Stok değişmez.</p>
 
-          <div class="mode-toggle">
-            <button id="modeIn" class="mode in active">⬆ Stok Girişi</button>
-            <button id="modeOut" class="mode out">⬇ Stok Çıkışı / Satış</button>
-          </div>
-
-          <div class="qty-row">
-            <label>Miktar</label>
-            <div class="stepper">
-              <button id="qtyMinus" type="button">−</button>
-              <input id="scanQty" type="number" value="1" min="1" step="1">
-              <button id="qtyPlus" type="button">+</button>
-            </div>
-          </div>
-
-          <input id="scanInput" class="scan-input" type="text"
-                 placeholder="Barkodu okutun veya yazın…" autocomplete="off">
-          <div id="scanFeedback" class="scan-feedback"></div>
-        </div>
-
-        <div class="card last-item-card">
-          <h2>Son İşlem</h2>
-          <div id="lastItem" class="last-item empty">Henüz işlem yapılmadı.</div>
-        </div>
+        <input id="scanInput" class="scan-input" type="text"
+               placeholder="Barkodu okutun veya yazın…" autocomplete="off">
+        <div id="scanFeedback" class="scan-feedback"></div>
       </div>
 
-      <div class="card">
-        <h2>Son Hareketler</h2>
-        <div class="table-scroll">
-          <table id="movementTable">
-            <thead>
-              <tr><th>Zaman</th><th>Ürün</th><th>Barkod</th><th>Tür</th><th>Miktar</th><th>Kalan</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+      <div class="card result-card">
+        <h2>Sorgu Sonucu</h2>
+        <div id="lastItem" class="result-box empty">Henüz sorgu yapılmadı. Bir barkod okutun.</div>
       </div>
     </section>
 
@@ -139,19 +111,6 @@
           </table>
         </div>
         <p id="lowStockEmpty" class="empty-state ok">Düşük stokta ürün yok. 👍</p>
-      </div>
-
-      <div class="card">
-        <div class="section-head">
-          <h2>Tüm Hareket Geçmişi</h2>
-          <button id="clearHistoryBtn" class="btn danger">Geçmişi Temizle</button>
-        </div>
-        <div class="table-scroll">
-          <table id="historyTable">
-            <thead><tr><th>Zaman</th><th>Ürün</th><th>Barkod</th><th>Tür</th><th class="num">Miktar</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
       </div>
     </section>
   </main>
