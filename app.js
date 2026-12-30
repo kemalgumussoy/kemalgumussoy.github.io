@@ -455,20 +455,51 @@
   });
 
   /* ============================================================
-     DEMO VERİSİ (ilk açılışta boşsa)
+     GÖMÜLÜ PRESET — TEKNOFEST malzeme listesi
+     Hangi cihazda açılırsa açılsın bu ürünler hazır gelir.
+     PRESET_VERSION artırılırsa ürünler yeniden yüklenir.
      ============================================================ */
-  function seedIfEmpty(){
-    if (products.length) return;
-    products = [
-      {barcode:"8690000000017", name:"Kalem Seti", category:"Kırtasiye", price:45.00, stock:30, min:10},
-      {barcode:"8690000000024", name:"Defter A4",  category:"Kırtasiye", price:28.50, stock:8,  min:10},
-      {barcode:"8690000000031", name:"USB Bellek 32GB", category:"Elektronik", price:149.90, stock:15, min:5},
-    ];
+  const PRESET_VERSION = 1;
+  const PRESET_KEY = "teknofest_preset_ver";
+
+  const PRESET_PRODUCTS = [
+    {barcode:"9494409751976", name:"MOTOR",              category:"Mekanik",   price:0, stock:4, min:1},
+    {barcode:"2783676258637", name:"ESC",                category:"Elektronik",price:0, stock:4, min:1},
+    {barcode:"9721463967211", name:"KUTULAR",            category:"Malzeme",   price:0, stock:2, min:1},
+    {barcode:"9443165683366", name:"KONTROL SİSTEMLERİ", category:"Elektronik",price:0, stock:1, min:1},
+    {barcode:"0161252777352", name:"RPİ 4B",             category:"Elektronik",price:0, stock:1, min:1},
+    {barcode:"5349599618490", name:"LEHİM STANDI",       category:"Ekipman",   price:0, stock:1, min:1},
+    {barcode:"6400454933673", name:"HAVYA",              category:"Ekipman",   price:0, stock:1, min:1},
+    {barcode:"1100791114913", name:"SİGMA PROFİL",       category:"Mekanik",   price:0, stock:2, min:1},
+    {barcode:"2641925128639", name:"POLİKARBON",         category:"Malzeme",   price:0, stock:1, min:1},
+    {barcode:"1464741608700", name:"ŞASE",               category:"Mekanik",   price:0, stock:1, min:1},
+    {barcode:"7174426016457", name:"AKÜ",                category:"Elektronik",price:0, stock:1, min:1},
+  ];
+
+  // Preset'i yükle: ilk açılışta (boşsa) ya da yeni bir preset sürümü geldiğinde.
+  // Mevcut ürünler korunur; preset ürünleri barkoda göre eklenir/güncellenir.
+  function applyPreset(){
+    const seenVer = parseInt(localStorage.getItem(PRESET_KEY)) || 0;
+    const firstRun = products.length === 0;
+    if (!firstRun && seenVer >= PRESET_VERSION) return;  // zaten güncel
+
+    PRESET_PRODUCTS.forEach(pp => {
+      const idx = products.findIndex(p => String(p.barcode) === String(pp.barcode));
+      if (idx >= 0){
+        // Var olan ürünün adı/kategorisini preset'e eşitle, stoğu KORU
+        products[idx].name = pp.name;
+        products[idx].category = pp.category;
+        if (products[idx].min == null) products[idx].min = pp.min;
+      } else {
+        products.push({...pp});
+      }
+    });
+    localStorage.setItem(PRESET_KEY, String(PRESET_VERSION));
     saveProducts();
   }
 
   /* ---------- Başlat ---------- */
-  seedIfEmpty();
+  applyPreset();
   renderProducts();
   renderMovements();
   fillLabelSelect();
